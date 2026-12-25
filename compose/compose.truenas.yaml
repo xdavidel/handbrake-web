@@ -5,6 +5,16 @@
 # The worker finds the Intel GPU on its own; its startup log lists what it found.
 # Update to a newer image: Apps -> (this app) -> Edit -> Save (images are always re-pulled).
 
+# Adds the 'Web UI' button to the app in TrueNAS. Keep the port equal to the server's host port.
+# TrueNAS only reads this when the app is installed; adding it later via Edit has no effect
+# (delete and re-install the app instead). Undocumented TrueNAS behavior.
+x-portals:
+  - name: Web UI
+    scheme: http
+    host: 0.0.0.0 # if the button opens a wrong address, use the NAS's IP here
+    port: 30999
+    path: /
+
 services:
   handbrake-server:
     image: ghcr.io/xdavidel/handbrake-web-server:dev
@@ -12,7 +22,7 @@ services:
     restart: unless-stopped
     user: 568:568 # TrueNAS 'apps' user; must be able to read/write both datasets below
     ports:
-      - 9999:9999 # web UI at http://<truenas-ip>:9999
+      - 30999:9999 # web UI at http://<truenas-ip>:30999
     volumes:
       - /mnt/tank/apps/handbrake-web:/data # EDIT: dataset for config/database/logs
       - /mnt/tank/media:/video # EDIT: your media dataset (must match the worker)
