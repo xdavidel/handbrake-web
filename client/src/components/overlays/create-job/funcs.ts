@@ -1,7 +1,9 @@
 import {
 	DirectoryItemsType,
 	DirectoryRequestType,
+	DirectoryResponseType,
 	DirectoryType,
+	IsDirectoryError,
 } from '@handbrake-web/shared/types/directory';
 import mime from 'mime';
 import { Socket } from 'socket.io-client';
@@ -11,8 +13,9 @@ export async function RequestDirectory(socket: Socket, path: string, isRecursive
 		path: path,
 		isRecursive: isRecursive,
 	};
-	const response: DirectoryType = await socket.emitWithAck('get-directory', request);
-	return response;
+	const response: DirectoryResponseType = await socket.emitWithAck('get-directory', request);
+	if (IsDirectoryError(response)) throw new Error(response.error);
+	return response as DirectoryType;
 }
 
 export function FilterVideoFiles(items: DirectoryItemsType) {

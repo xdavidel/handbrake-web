@@ -10,8 +10,9 @@ import {
 	type CreateDirectoryRequestType,
 	type DirectoryItemsType,
 	type DirectoryRequestType,
-	type DirectoryType,
+	type DirectoryResponseType,
 } from '@handbrake-web/shared/types/directory';
+import { type MediaSummaryResponseType } from '@handbrake-web/shared/types/media';
 import { type HandbrakePresetType } from '@handbrake-web/shared/types/preset';
 import { type GithubReleaseResponseType } from '@handbrake-web/shared/types/version';
 import logger from 'logging';
@@ -22,6 +23,7 @@ import {
 	DatabaseUpdateJobOrderIndex,
 } from 'scripts/database/database-queue';
 import { DatabaseGetDetailedWatchers } from 'scripts/database/database-watcher';
+import { GetMediaSummary } from 'scripts/media';
 import { CheckFilenameCollision, GetDirectoryItems, MakeDirectory } from 'scripts/files';
 import {
 	AddPreset,
@@ -126,10 +128,38 @@ export default function ClientSocket(io: Server) {
 		// Directory -------------------------------------------------------------------------------
 		socket.on(
 			'get-directory',
-			async (request: DirectoryRequestType, callback: (directory: DirectoryType) => void) => {
-				const items = await GetDirectoryItems(request.path, request.isRecursive);
-				if (items) {
-					callback(items);
+			async (
+				request: DirectoryRequestType,
+				callback: (directory: DirectoryResponseType) => void
+			) => {
+				try {
+					callback(await GetDirectoryItems(request.path, request.isRecursive));
+				} catch (err) {
+					// Always answer, otherwise the client waits forever (e.g. for a typed path
+					// that doesn't exist)
+					const code = (err as NodeJS.ErrnoException).code;
+					callback({
+						error:
+							code == 'ENOENT'
+								? `'${request.path}' does not exist.`
+								: code == 'ENOTDIR'
+								? `'${request.path}' is not a directory.`
+								: code == 'EACCES' || code == 'EPERM'
+								? `No permission to read '${request.path}'.`
+								: `Cannot read '${request.path}'.`,
+					});
+				}
+			}
+		);
+
+		socket.on(
+			'get-media-info',
+			async (mediaPath: string, callback: (info: MediaSummaryResponseType) => void) => {
+				try {
+					callback(await GetMediaSummary(mediaPath));
+				} catch (err) {
+					logger.warn(`[socket] Could not read media info for '${mediaPath}': ${err}`);
+					callback({ error: 'Could not read media information for this file.' });
 				}
 			}
 		);

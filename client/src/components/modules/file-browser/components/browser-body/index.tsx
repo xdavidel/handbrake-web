@@ -1,131 +1,137 @@
+import { FormatBytes, FormatDate } from '@handbrake-web/shared/funcs/format.funcs';
 import { DirectoryItemType, DirectoryType } from '@handbrake-web/shared/types/directory';
 import { FileBrowserMode } from '@handbrake-web/shared/types/file-browser';
 import UpIcon from '@icons/arrow-90deg-up.svg?react';
 import FileIcon from '@icons/file-earmark-fill.svg?react';
+import VideoFileIcon from '@icons/file-earmark-play-fill.svg?react';
 import FolderIcon from '@icons/folder-fill.svg?react';
 import mime from 'mime';
 import styles from './styles.module.scss';
 
 interface Properties {
 	mode: FileBrowserMode;
-	rootPath: string;
+	canGoUp: boolean;
 	directory: DirectoryType | null;
-	updateDirectory: (newPath: string) => void;
+	items: DirectoryItemType[];
+	navigate: (path: string) => void;
 	selectedItem: DirectoryItemType | undefined;
 	setSelectedItem: React.Dispatch<React.SetStateAction<DirectoryItemType | undefined>>;
+	confirm: (item: DirectoryItemType) => void;
 }
 
+const isVideo = (item: DirectoryItemType) => {
+	const mimeType = mime.getType(item.path);
+	return !!mimeType?.match(/^video\//) || !!mimeType?.match(/application\/octet-stream/);
+};
+
+// Interaction model:
+// - folders: double-click opens; in file mode a single click opens too (folders can't be picked),
+//   in directory mode a single click selects the folder
+// - files: click selects, double-click selects and confirms
 export default function FileBrowserBody({
 	mode,
-	rootPath,
+	canGoUp,
 	directory,
-	updateDirectory,
+	items,
+	navigate,
 	selectedItem,
 	setSelectedItem,
+	confirm,
 }: Properties) {
-	const onClickFile = (item: DirectoryItemType) => {
-		switch (mode) {
-			case FileBrowserMode.SingleFile:
-				setSelectedItem(item);
-				console.log(`[client] [file-browser] Selected item set to ${item.path}`);
-				break;
-			case FileBrowserMode.Directory:
-				console.error(
-					"[client] [file-browser] [error] You shouldn't be seeing single files in directory mode."
-				);
-				break;
-		}
-	};
-
-	// eslint-disable-next-line @typescript-eslint/no-unused-vars
-	const onDoubleClickFile = (_item: DirectoryItemType) => {
-		switch (mode) {
-			case FileBrowserMode.SingleFile:
-				break;
-			case FileBrowserMode.Directory:
-				console.error(
-					"[client] [file-browser] [error] You shouldn't be seeing single files in directory mode."
-				);
-				break;
-		}
-	};
-
-	const onClickFolder = (item: DirectoryItemType) => {
-		switch (mode) {
-			case FileBrowserMode.SingleFile:
-				break;
-			case FileBrowserMode.Directory:
-				setSelectedItem(item);
-				break;
-		}
-	};
-
-	const onDoubleClickFolder = (item: DirectoryItemType) => {
-		updateDirectory(item.path);
-		if (mode == FileBrowserMode.Directory) {
-			setSelectedItem(item);
-		}
-		console.log(`[client] [file-browser] Current path set to '${item.path}'.`);
-	};
+	if (directory == null) {
+		return <div className={styles['browser-body']} />;
+	}
 
 	return (
-		<div className={styles['browser-body']}>
-			{/* Show directory up button if  */}
-			{directory && rootPath != directory.current.path && directory.parent && (
+		<div className={styles['browser-body']} role='listbox'>
+			<div className={styles['column-headers']} aria-hidden>
+				<span />
+				<span>Name</span>
+				<span className={styles['size']}>Size</span>
+				<span className={styles['modified']}>Modified</span>
+			</div>
+			{canGoUp && directory.parent && (
 				<button
 					className={styles['directory-item']}
-					onClick={(event) => event.preventDefault()}
-					onDoubleClick={(event) => {
+					title={`Up to ${directory.parent.path}`}
+					onClick={(event) => {
 						event.preventDefault();
-						onDoubleClickFolder(directory.parent!);
+						navigate(directory.parent!.path);
 					}}
 				>
 					<UpIcon className={styles['icon']} />
 					<span className={styles['label']}>..</span>
+					<span />
+					<span />
 				</button>
 			)}
-			{directory != null &&
-				directory.items.map((child) => {
-					const isSelected = selectedItem?.path == child.path;
-					const mimeType = mime.getType(child.path);
-					console.log(mimeType);
+			{items.length == 0 && (
+				<div className={styles['empty']}>
+					{directory.items.length == 0
+						? 'This folder is empty.'
+						: 'No items match the filter.'}
+				</div>
+			)}
+			{items.map((child) => {
+				const isSelected = selectedItem?.path == child.path;
+				const video = !child.isDirectory && isVideo(child);
+				const disabled =
+					!child.isDirectory && (mode == FileBrowserMode.Directory || !video);
+				const fullName = child.name + (child.extension || '');
 
-					const onClick = (event: React.MouseEvent<HTMLButtonElement, MouseEvent>) => {
-						event.preventDefault();
-						child.isDirectory ? onClickFolder(child) : onClickFile(child);
-					};
+				const onClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+					event.preventDefault();
+					if (child.isDirectory) {
+						if (mode == FileBrowserMode.Directory) setSelectedItem(child);
+						else navigate(child.path);
+					} else if (mode == FileBrowserMode.SingleFile) {
+						setSelectedItem(child);
+					}
+				};
 
-					const onDoubleClick = (
-						event: React.MouseEvent<HTMLButtonElement, MouseEvent>
-					) => {
-						event.preventDefault();
-						child.isDirectory ? onDoubleClickFolder(child) : onDoubleClickFile(child);
-					};
+				const onDoubleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+					event.preventDefault();
+					if (child.isDirectory) {
+						if (mode == FileBrowserMode.Directory) navigate(child.path);
+					} else if (mode == FileBrowserMode.SingleFile) {
+						setSelectedItem(child);
+						confirm(child);
+					}
+				};
 
-					const disabled =
-						(!child.isDirectory && mode == FileBrowserMode.Directory) ||
-						(!child.isDirectory &&
-							!mimeType?.match(/^video\//) &&
-							!mimeType?.match(/application\/octet-stream/));
-
-					return (
-						<button
-							className={styles['directory-item']}
-							key={child.path + child.name + child.extension}
-							onClick={onClick}
-							onDoubleClick={onDoubleClick}
-							disabled={disabled}
-							data-selected={isSelected}
-						>
-							{child.isDirectory ? (
-								<FolderIcon className={styles['icon']} />
-							) : (
-								<FileIcon className={styles['icon']} />
-							)}
-							<span className='label'>{child.name + child.extension}</span>
-						</button>
-					);
-				})}
+				return (
+					<button
+						className={styles['directory-item']}
+						key={child.path}
+						onClick={onClick}
+						onDoubleClick={onDoubleClick}
+						disabled={disabled}
+						data-selected={isSelected}
+						role='option'
+						aria-selected={isSelected}
+						title={
+							disabled && mode == FileBrowserMode.SingleFile
+								? `${fullName} (not a video file)`
+								: fullName
+						}
+					>
+						{child.isDirectory ? (
+							<FolderIcon className={styles['icon']} />
+						) : video ? (
+							<VideoFileIcon className={styles['icon']} />
+						) : (
+							<FileIcon className={styles['icon']} />
+						)}
+						<span className={styles['label']}>{fullName}</span>
+						<span className={styles['size']}>
+							{child.size != undefined ? FormatBytes(child.size) : ''}
+						</span>
+						<span className={styles['modified']}>
+							{child.modified != undefined ? FormatDate(child.modified) : ''}
+						</span>
+					</button>
+				);
+			})}
 		</div>
 	);
 }
