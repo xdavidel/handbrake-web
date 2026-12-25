@@ -7,6 +7,8 @@ import type {
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import logger from './logging';
+import { LogQsvAdapters } from './qsv';
+import { LogQsvDiagnostics } from './qsv-diagnostics';
 
 const execFilePromise = promisify(execFile);
 
@@ -26,10 +28,18 @@ export async function GetWorkerProperties(): Promise<WorkerProperties> {
 				logger.info(`[properties] Capability '${name}' support = ${capability}`);
 			});
 
-			return {
+			if (capabilities.qsv) {
+				await LogQsvAdapters();
+			} else if (process.arch == 'x64') {
+				await LogQsvDiagnostics(handbrake.stderr);
+			}
+
+			// Cache: this runs once at startup and again on every server (re)connection
+			info = {
 				version,
 				capabilities,
 			};
+			return info;
 		} catch (err) {
 			logger.error(`[capabilities] [error] Could not get the worker's info.`);
 			throw err;
@@ -79,12 +89,14 @@ function GetWorkerCapabilities(handbrake: { stdout: string; stderr: string }): W
 
 		const qsvRegex = /qsv:\s(\w+)\savailable\son\sthis\ssystem/;
 		const qsvMatch = handbrake.stderr.match(qsvRegex);
-		if (qsvMatch == null)
-			throw new Error(
-				`No version match in:\n${handbrake.stderr}\n for regex '${qsvRegex.toString()}'.`
+		if (qsvMatch == null) {
+			// An unexpected output format must not take the whole worker down; treat it as
+			// unavailable and let the diagnostics explain.
+			logger.warn(
+				`[capabilities] Could not find the QSV status in HandBrake's output (regex '${qsvRegex.toString()}'). Treating QSV as unavailable.`
 			);
-		const qsvResult = qsvMatch[1]! == 'is';
-		capabilities.qsv = qsvResult;
+		}
+		capabilities.qsv = qsvMatch?.[1] == 'is';
 
 		const nvencRegex = /nvenc:\sversion\s\d+\.\d+\s(\w+)\savailable/;
 		const nvencNegativeRegex = /Cannot\sload\slibnvidia-encode\.so\.1/;
