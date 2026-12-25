@@ -40,15 +40,47 @@ services:
       - /dev/dri:/dev/dri
 ```
 
-Additionally, you will often need to ensure your container has adequate `video` group permissions. The easiest way to do this is to get the id number of your `video` group with `getent group video` (mine was 44, yours could be different) and add the following to your Docker Compose configuration file:
+Additionally, the user the worker runs as must be able to open the GPU's render node (`/dev/dri/renderD128`). That device is usually owned by the `render` group, and sometimes by `video`. Find the owning group ID on the host with `stat -c '%g %G' /dev/dri/renderD128` (on Debian-based systems, including TrueNAS SCALE, `render` is usually 107 and `video` 44), and add it to the worker:
 
 ```yaml
 services:
   handbrake-worker:
     # ...
-  group_add:
-    - 44
+    group_add:
+      - 107 # the group that owns /dev/dri/renderD128
 ```
+
+> [!IMPORTANT]
+> The `devices` and `group_add` lines belong on the **worker** container. The server never encodes, so it doesn't need GPU access.
+
+If QSV is still reported as unavailable, check the worker's startup log. Lines starting with `[capabilities] [qsv]` say whether `/dev/dri` is missing from the container, whether the render node can't be opened (and which group ID to add), or whether the device is reachable but the driver rejected the GPU.
+
+### Which GPU is used (multiple Intel GPUs)
+
+HandBrake finds Intel GPUs on its own. At startup the worker logs every one it found, e.g. `[capabilities] [qsv] Found integrated Intel GPU at '/dev/dri/renderD128' (HandBrake adapter 0)`. With several Intel GPUs, QSV uses the first one.
+
+To use a different GPU, pass only its render node into the worker container, under the name the first GPU would have:
+
+```yaml
+services:
+  handbrake-worker:
+    # ...
+    devices:
+      - /dev/dri/renderD129:/dev/dri/renderD128
+```
+
+> [!NOTE]
+> HandBrakeCLI's `--qsv-adapter` option doesn't work on Linux in HandBrake 1.10: every QSV encode fails with `hwaccel: failed to create hwdevice`. Don't add it to your presets.
+
+### TrueNAS SCALE
+
+TrueNAS SCALE (24.10 and later) runs apps with Docker. Use [`compose.truenas.yaml`](https://github.com/TheNickOfTime/handbrake-web/blob/main/compose/compose.truenas.yaml) to install the server and the worker as a single app:
+
+1. **Apps → Discover Apps → ⋮ → Install via YAML**, and paste the file.
+2. Edit the dataset paths. TrueNAS's default apps user is `568:568`, and it needs read/write access to both datasets.
+3. Enable **GPU passthrough** on the setup page. TrueNAS then maps `/dev/dri` into the app and adds the `video` and `render` groups, so the file needs no `devices` or `group_add` lines.
+
+Don't also assign the same GPU to a VM: a GPU isolated for VM passthrough isn't available to apps.
 
 ### Preset Configutation
 

@@ -1,0 +1,32 @@
+# HandBrake Web on TrueNAS SCALE (24.10+) as a single custom app: server + worker.
+#
+# Install: Apps -> Discover Apps -> (three dots menu) -> Install via YAML, give it a name, paste this file,
+# edit the lines marked EDIT, and enable GPU passthrough on the setup page for Intel QSV.
+# The worker finds the Intel GPU on its own; its startup log lists what it found.
+# Update to a newer image: Apps -> (this app) -> Edit -> Save (images are always re-pulled).
+
+services:
+  handbrake-server:
+    image: ghcr.io/xdavidel/handbrake-web-server:dev
+    pull_policy: always
+    restart: unless-stopped
+    user: 568:568 # TrueNAS 'apps' user; must be able to read/write both datasets below
+    ports:
+      - 9999:9999 # web UI at http://<truenas-ip>:9999
+    volumes:
+      - /mnt/tank/apps/handbrake-web:/data # EDIT: dataset for config/database/logs
+      - /mnt/tank/media:/video # EDIT: your media dataset (must match the worker)
+
+  handbrake-worker:
+    image: ghcr.io/xdavidel/handbrake-web-worker:dev
+    pull_policy: always
+    restart: unless-stopped
+    user: 568:568 # same user as the server
+    environment:
+      - WORKER_ID=truenas
+      - SERVER_URL=handbrake-server
+      - SERVER_PORT=9999
+    volumes:
+      - /mnt/tank/media:/video # EDIT: same media dataset as the server
+    depends_on:
+      - handbrake-server
