@@ -24,6 +24,10 @@ export default function OutputSection() {
 		handleAllowOverwriteSelect,
 	} = useContext(CreateJobContext)!;
 
+	// The file name (and overwrite choice) can only be set for a single file; several files get
+	// their input names, numbered on conflicts.
+	const single = jobFrom == JobFrom.FromFile && inputFiles.length == 1;
+
 	return (
 		<fieldset className={styles['output-section']}>
 			<legend>{!inputFiles.length || outputChanged ? 'Output' : 'Output (Auto)'}</legend>
@@ -44,7 +48,7 @@ export default function OutputSection() {
 						onConfirm={handleOutputConfirm}
 						key={jobFrom == JobFrom.FromFile ? 'output-file' : 'output-directory'}
 					/>
-					{jobFrom == JobFrom.FromFile && nameCollision && !allowCollision && (
+					{single && nameCollision && !allowCollision && (
 						<span className={styles['filename-conflict']}>
 							<WarningIcon />{' '}
 							<span>
@@ -53,7 +57,7 @@ export default function OutputSection() {
 							</span>
 						</span>
 					)}
-					{jobFrom == JobFrom.FromFile && nameCollision && allowCollision && (
+					{single && nameCollision && allowCollision && (
 						<span className={styles['filename-overwrite']}>
 							<WarningIcon />{' '}
 							<span>
@@ -62,7 +66,7 @@ export default function OutputSection() {
 							</span>
 						</span>
 					)}
-					{jobFrom == JobFrom.FromFile && nameCollision && (
+					{single && nameCollision && (
 						<SelectInput
 							id='allow-collision'
 							label='Overwrite Existing File:'
@@ -73,7 +77,7 @@ export default function OutputSection() {
 							<option value='no'>No</option>
 						</SelectInput>
 					)}
-					{jobFrom == JobFrom.FromFile && (
+					{single && (
 						<TextInput
 							id='output-name'
 							label='File Name: '
@@ -85,7 +89,7 @@ export default function OutputSection() {
 				</Fragment>
 			) : (
 				<div className={styles['section-placeholder']}>
-					Select {jobFrom == JobFrom.FromFile ? 'an input file' : 'an input directory'}...
+					Select {jobFrom == JobFrom.FromFile ? 'input files' : 'an input directory'}...
 				</div>
 			)}
 		</fieldset>

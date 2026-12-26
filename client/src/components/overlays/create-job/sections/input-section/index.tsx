@@ -9,8 +9,15 @@ import styles from '../../styles.module.scss';
 
 export default function InputSection() {
 	const { config } = useContext(PrimaryContext)!;
-	const { jobFrom, inputPath, handleInputConfirm, isRecursive, handleRecursiveChange, preset } =
-		useContext(CreateJobContext)!;
+	const {
+		jobFrom,
+		inputPath,
+		handleInputConfirm,
+		handleFilesInputConfirm,
+		isRecursive,
+		handleRecursiveChange,
+		preset,
+	} = useContext(CreateJobContext)!;
 
 	return (
 		<fieldset className={styles['input-section']}>
@@ -19,16 +26,17 @@ export default function InputSection() {
 				<Fragment>
 					<PathInput
 						id='input-path'
-						label={jobFrom == JobFrom.FromFile ? 'File: ' : 'Directory: '}
+						label={jobFrom == JobFrom.FromFile ? 'Files: ' : 'Directory: '}
 						startPath={config.paths['input-path']}
 						rootPath={config.paths['media-path']}
 						mode={
 							jobFrom == JobFrom.FromFile
-								? FileBrowserMode.SingleFile
+								? FileBrowserMode.MultipleFiles
 								: FileBrowserMode.Directory
 						}
 						value={inputPath}
 						onConfirm={handleInputConfirm}
+						onConfirmMany={handleFilesInputConfirm}
 						key={jobFrom == JobFrom.FromFile ? 'input-file' : 'input-directory'}
 					/>
 					{jobFrom == JobFrom.FromDirectory && (
@@ -38,6 +46,12 @@ export default function InputSection() {
 							value={isRecursive}
 							onChange={handleRecursiveChange}
 						/>
+					)}
+					{jobFrom == JobFrom.FromFile && (
+						<p className={styles['input-hint']}>
+							Click files to select them; you can pick from several folders. Every
+							file gets its own job with the same preset and output folder.
+						</p>
 					)}
 				</Fragment>
 			) : (

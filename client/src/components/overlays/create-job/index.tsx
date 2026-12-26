@@ -114,40 +114,49 @@ export default function CreateJob({ onClose }: Properties) {
 		onClose();
 	};
 
-	const handleFileInputConfirm = async (item: DirectoryItemType) => {
-		// const prevPath =
-		// 	inputFiles.length > 0
-		// 		? inputFiles[0].path.replace(inputFiles[0].name + inputFiles[0].extension, '')
-		// 		: undefined;
-		// console.log(prevPath == outputPath);
+	// From Files: one or more files, possibly from different folders, all with this job's settings.
+	// With one file the output name can be edited; with more, names are deduplicated like a folder.
+	const handleFilesInputConfirm = async (items: DirectoryItemType[]) => {
+		if (items.length == 0) return;
+		const first = items[0]!;
+		const firstFolder = first.path.slice(0, first.path.lastIndexOf('/')) || '/';
 
-		// Set input variables
-		setInputPath(item.path);
-		setInputFiles([item]);
+		setInputPath(
+			items.length == 1
+				? first.path
+				: `${items.length} files${
+						items.every(
+							(item) => item.path.slice(0, item.path.lastIndexOf('/')) == firstFolder
+						)
+							? ` in ${firstFolder}`
+							: ''
+				  }`
+		);
+		setNameCollision(false);
+		setAllowCollision(false);
 
-		// Set the output variables if the path is not set
-		if (!outputPath || !outputChanged) {
-			// const parentPath = item.path.replace(item.name + item.extension, '');
-			const newOutputPath = config.paths['output-path']
+		const newOutputPath =
+			outputChanged && outputPath
+				? outputPath
+				: config.paths['output-path']
 				? config.paths['output-path']
-				: item.path.replace(`/${item.name}${item.extension}`, '');
-			setOutputPath(newOutputPath);
+				: firstFolder;
+		setOutputPath(newOutputPath);
 
-			const newOutputFiles: DirectoryItemsType = [
-				{
-					path: `${newOutputPath}/${item.name}${outputExtension}`,
-					name: item.name,
-					extension: outputExtension,
-					isDirectory: false,
-				},
-			];
-			const dedupedOutputFiles = await socket.emitWithAck(
-				'check-name-collision',
-				newOutputPath,
-				newOutputFiles
-			);
-			setOutputFiles(dedupedOutputFiles);
-		}
+		const newOutputFiles: DirectoryItemsType = items.map((item) => ({
+			path: `${newOutputPath}/${item.name}${outputExtension}`,
+			name: item.name,
+			extension: outputExtension,
+			isDirectory: false,
+		}));
+		const dedupedOutputFiles = await socket.emitWithAck(
+			'check-name-collision',
+			newOutputPath,
+			newOutputFiles
+		);
+		// Together, after the server answered: the results table pairs them up by index
+		setInputFiles(items);
+		setOutputFiles(dedupedOutputFiles);
 	};
 
 	const handleDirectoryInputConfirm = async (item: DirectoryItemType) => {
@@ -188,7 +197,7 @@ export default function CreateJob({ onClose }: Properties) {
 	const handleInputConfirm = async (item: DirectoryItemType) => {
 		switch (jobFrom) {
 			case JobFrom.FromFile:
-				handleFileInputConfirm(item);
+				handleFilesInputConfirm([item]);
 				break;
 			case JobFrom.FromDirectory:
 				handleDirectoryInputConfirm(item);
@@ -339,7 +348,7 @@ export default function CreateJob({ onClose }: Properties) {
 				const existingFiles: DirectoryItemsType = (
 					await RequestDirectory(socket, outputPath)
 				).items;
-				if (jobFrom == JobFrom.FromFile) {
+				if (jobFrom == JobFrom.FromFile && newOutputFiles.length == 1) {
 					if (
 						existingFiles
 							.map((item) => item.name + item.extension)
@@ -399,7 +408,7 @@ export default function CreateJob({ onClose }: Properties) {
 		handleJobFromChange,
 		handleCancel,
 		handleSubmit,
-		handleFileInputConfirm,
+		handleFilesInputConfirm,
 		handleDirectoryInputConfirm,
 		handleInputConfirm,
 		handleRecursiveChange,

@@ -14,6 +14,7 @@ import RefreshIcon from '@icons/arrow-clockwise.svg?react';
 import AddFolderIcon from '@icons/folder-plus.svg?react';
 import EditIcon from '@icons/pencil.svg?react';
 import SearchIcon from '@icons/search.svg?react';
+import mime from 'mime';
 import { HTMLAttributes, useContext, useEffect, useRef, useState } from 'react';
 import ButtonInput from '~components/base/inputs/button';
 import { PrimaryContext } from '~layouts/primary/context';
@@ -28,6 +29,7 @@ interface Properties extends HTMLAttributes<HTMLDivElement> {
 	mode: FileBrowserMode;
 	allowCreate: boolean;
 	onConfirm: (item: DirectoryItemType) => void;
+	onConfirmMany?: (items: DirectoryItemType[]) => void; // FileBrowserMode.MultipleFiles
 }
 
 // Splits 'path' into clickable breadcrumbs, the first one being 'rootPath' itself.
@@ -54,6 +56,7 @@ export default function FileBrowser({
 	mode,
 	allowCreate,
 	onConfirm,
+	onConfirmMany,
 	className,
 	...properties
 }: Properties) {
@@ -70,6 +73,9 @@ export default function FileBrowser({
 	const [error, setError] = useState<string>();
 	const [createNewItem, setCreateNewItem] = useState(false);
 	const [filter, setFilter] = useState('');
+	// MultipleFiles: checked files by path, kept while browsing other folders (in pick order)
+	const [checkedItems, setCheckedItems] = useState<Map<string, DirectoryItemType>>(new Map());
+	const isMultiple = mode == FileBrowserMode.MultipleFiles;
 	const [isEditingPath, setIsEditingPath] = useState(false);
 	const [pathDraft, setPathDraft] = useState('');
 	const pathInputRef = useRef<HTMLInputElement>(null);
@@ -159,8 +165,18 @@ export default function FileBrowser({
 		}
 	};
 
-	const selectedFileLabel =
-		mode == FileBrowserMode.SingleFile ? 'Selected File:' : 'Selected Directory:';
+	const toggleChecked = (item: DirectoryItemType) => {
+		const next = new Map(checkedItems);
+		if (next.has(item.path)) next.delete(item.path);
+		else next.set(item.path, item);
+		setCheckedItems(next);
+	};
+
+	const selectedFileLabel = isMultiple
+		? 'Selected Files:'
+		: mode == FileBrowserMode.SingleFile
+		? 'Selected File:'
+		: 'Selected Directory:';
 
 	const visibleItems =
 		directory?.items.filter((item) =>
@@ -168,6 +184,24 @@ export default function FileBrowser({
 		) ?? [];
 	const folderCount = directory?.items.filter((item) => item.isDirectory).length ?? 0;
 	const fileCount = (directory?.items.length ?? 0) - folderCount;
+	const visibleVideos = visibleItems.filter(
+		(item) => !item.isDirectory && /^video\//.test(mime.getType(item.path) ?? '')
+	);
+	const allVisibleChecked =
+		visibleVideos.length > 0 && visibleVideos.every((item) => checkedItems.has(item.path));
+
+	const toggleAllVisible = () => {
+		const next = new Map(checkedItems);
+		for (const item of visibleVideos) {
+			if (allVisibleChecked) next.delete(item.path);
+			else next.set(item.path, item);
+		}
+		setCheckedItems(next);
+	};
+
+	const checkedHere = [...checkedItems.keys()].filter((path) =>
+		IsPathWithin(currentPath, path)
+	).length;
 
 	// Buttons in this component sit inside forms; keep them from submitting.
 	const noSubmit = (handler: () => void) => (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -263,10 +297,21 @@ export default function FileBrowser({
 				</label>
 				<span className={styles['counts']}>
 					{folderCount} folder{folderCount == 1 ? '' : 's'}
-					{mode == FileBrowserMode.SingleFile &&
+					{mode != FileBrowserMode.Directory &&
 						`, ${fileCount} file${fileCount == 1 ? '' : 's'}`}
 					{filter && ` (${visibleItems.length} shown)`}
 				</span>
+				{isMultiple && (
+					<button
+						className={styles['text-button']}
+						disabled={visibleVideos.length == 0}
+						onClick={noSubmit(toggleAllVisible)}
+						title={filter ? 'Only the files matching the filter' : undefined}
+					>
+						{allVisibleChecked ? 'Unselect' : 'Select'} all {visibleVideos.length} video
+						{visibleVideos.length == 1 ? '' : 's'}
+					</button>
+				)}
 			</div>
 			{error && <div className={styles['error']}>{error}</div>}
 			<div className={styles['main']}>
@@ -279,26 +324,65 @@ export default function FileBrowser({
 					selectedItem={selectedItem}
 					setSelectedItem={setSelectedItem}
 					confirm={confirm}
+					checkedPaths={new Set(checkedItems.keys())}
+					toggleChecked={toggleChecked}
 				/>
 				<div className={styles['footer']}>
-					{mode == FileBrowserMode.SingleFile &&
+					{mode != FileBrowserMode.Directory &&
 						selectedItem &&
 						!selectedItem.isDirectory && <ItemDetails item={selectedItem} />}
-					<div className={styles['selected-file']}>
-						<span className={styles['selected-file-label']}>{selectedFileLabel}</span>
-						<span className={styles['selected-file-path']}>
-							{selectedItem ? selectedItem.path : 'N/A'}
-						</span>
-						<ButtonInput
-							label='Confirm'
-							color='green'
-							onClick={(event) => {
-								event.preventDefault();
-								confirm(selectedItem);
-							}}
-							disabled={selectedItem == undefined}
-						/>
-					</div>
+					{isMultiple ? (
+						<div className={styles['selected-file']}>
+							<span className={styles['selected-file-label']}>
+								{selectedFileLabel}
+							</span>
+							<span className={styles['selected-file-path']}>
+								{checkedItems.size == 0
+									? 'None, click files to select them'
+									: `${checkedItems.size} file${
+											checkedItems.size == 1 ? '' : 's'
+									  }` +
+									  (checkedHere != checkedItems.size
+											? ` (${
+													checkedItems.size - checkedHere
+											  } in other folders)`
+											: '')}
+							</span>
+							{checkedItems.size > 0 && (
+								<ButtonInput
+									label='Clear'
+									color='yellow'
+									onClick={noSubmit(() => setCheckedItems(new Map()))}
+								/>
+							)}
+							<ButtonInput
+								label='Confirm'
+								color='green'
+								onClick={noSubmit(() =>
+									onConfirmMany?.([...checkedItems.values()])
+								)}
+								disabled={checkedItems.size == 0}
+							/>
+						</div>
+					) : (
+						<div className={styles['selected-file']}>
+							<span className={styles['selected-file-label']}>
+								{selectedFileLabel}
+							</span>
+							<span className={styles['selected-file-path']}>
+								{selectedItem ? selectedItem.path : 'N/A'}
+							</span>
+							<ButtonInput
+								label='Confirm'
+								color='green'
+								onClick={(event) => {
+									event.preventDefault();
+									confirm(selectedItem);
+								}}
+								disabled={selectedItem == undefined}
+							/>
+						</div>
+					)}
 				</div>
 				{directory && createNewItem && (
 					<AddDirectory

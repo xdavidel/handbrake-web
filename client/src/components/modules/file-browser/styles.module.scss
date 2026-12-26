@@ -142,6 +142,26 @@
 			color: var(--text-tertiary);
 			font-size: 0.9em;
 		}
+
+		.text-button {
+			padding: 0.25rem 0.6rem;
+			border: none;
+			border-radius: 0.5rem;
+			background-color: var(--transparent-tertiary);
+			color: var(--text-primary);
+			font: inherit;
+			font-size: 0.9em;
+			cursor: pointer;
+
+			&:hover:not(:disabled) {
+				background-color: var(--transparent-secondary);
+			}
+
+			&:disabled {
+				color: var(--text-tertiary);
+				cursor: default;
+			}
+		}
 	}
 
 	.error {

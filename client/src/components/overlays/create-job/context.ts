@@ -35,7 +35,7 @@ export interface CreateJobContextType {
 	handleJobFromChange: (newJobFrom: JobFrom) => void;
 	handleCancel: (event: React.MouseEvent<HTMLButtonElement, MouseEvent>) => void;
 	handleSubmit: (event: React.MouseEvent<HTMLButtonElement, MouseEvent>) => void;
-	handleFileInputConfirm: (item: DirectoryItemType) => Promise<void>;
+	handleFilesInputConfirm: (items: DirectoryItemType[]) => Promise<void>;
 	handleDirectoryInputConfirm: (item: DirectoryItemType) => Promise<void>;
 	handleInputConfirm: (item: DirectoryItemType) => Promise<void>;
 	handleRecursiveChange: React.ChangeEventHandler<HTMLInputElement>;

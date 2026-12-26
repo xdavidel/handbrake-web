@@ -16,7 +16,7 @@ export default function ModeSection() {
 				data-selected={jobFrom == JobFrom.FromFile}
 			>
 				<FileIcon />
-				<span>From File (Single)</span>
+				<span>From Files</span>
 			</button>
 			<button
 				onClick={() => handleJobFromChange(JobFrom.FromDirectory)}

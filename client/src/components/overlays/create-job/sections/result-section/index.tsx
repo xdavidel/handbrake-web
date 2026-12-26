@@ -22,6 +22,7 @@ export default function ResultSection() {
 					<tbody>
 						{inputFiles.slice(0, seeMore ? inputFiles.length : 5).map((file, index) => {
 							const outputFile = outputFiles[index];
+							if (!outputFile) return null; // outputs are still being computed
 
 							const inputText =
 								file.path.length > 50

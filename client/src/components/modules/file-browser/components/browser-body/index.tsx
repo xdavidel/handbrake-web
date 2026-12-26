@@ -17,6 +17,8 @@ interface Properties {
 	selectedItem: DirectoryItemType | undefined;
 	setSelectedItem: React.Dispatch<React.SetStateAction<DirectoryItemType | undefined>>;
 	confirm: (item: DirectoryItemType) => void;
+	checkedPaths?: Set<string>;
+	toggleChecked?: (item: DirectoryItemType) => void;
 }
 
 const isVideo = (item: DirectoryItemType) => {
@@ -28,6 +30,7 @@ const isVideo = (item: DirectoryItemType) => {
 // - folders: double-click opens; in file mode a single click opens too (folders can't be picked),
 //   in directory mode a single click selects the folder
 // - files: click selects, double-click selects and confirms
+// - multiple files: click checks/unchecks a file (and shows its details)
 export default function FileBrowserBody({
 	mode,
 	canGoUp,
@@ -37,7 +40,11 @@ export default function FileBrowserBody({
 	selectedItem,
 	setSelectedItem,
 	confirm,
+	checkedPaths,
+	toggleChecked,
 }: Properties) {
+	const isMultiple = mode == FileBrowserMode.MultipleFiles;
+
 	if (directory == null) {
 		return <div className={styles['browser-body']} />;
 	}
@@ -73,7 +80,8 @@ export default function FileBrowserBody({
 				</div>
 			)}
 			{items.map((child) => {
-				const isSelected = selectedItem?.path == child.path;
+				const isChecked = !!checkedPaths?.has(child.path);
+				const isSelected = isMultiple ? isChecked : selectedItem?.path == child.path;
 				const video = !child.isDirectory && isVideo(child);
 				const disabled =
 					!child.isDirectory && (mode == FileBrowserMode.Directory || !video);
@@ -86,6 +94,9 @@ export default function FileBrowserBody({
 						else navigate(child.path);
 					} else if (mode == FileBrowserMode.SingleFile) {
 						setSelectedItem(child);
+					} else if (isMultiple) {
+						setSelectedItem(child);
+						toggleChecked?.(child);
 					}
 				};
 
@@ -110,12 +121,21 @@ export default function FileBrowserBody({
 						role='option'
 						aria-selected={isSelected}
 						title={
-							disabled && mode == FileBrowserMode.SingleFile
+							disabled && mode != FileBrowserMode.Directory
 								? `${fullName} (not a video file)`
 								: fullName
 						}
 					>
-						{child.isDirectory ? (
+						{isMultiple && !child.isDirectory ? (
+							<input
+								type='checkbox'
+								className={styles['icon']}
+								checked={isChecked}
+								disabled={disabled}
+								readOnly
+								tabIndex={-1}
+							/>
+						) : child.isDirectory ? (
 							<FolderIcon className={styles['icon']} />
 						) : video ? (
 							<VideoFileIcon className={styles['icon']} />

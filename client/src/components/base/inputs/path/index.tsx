@@ -17,6 +17,7 @@ interface Properties {
 	value: string;
 	setValue?: (value: string) => void;
 	onConfirm?: (item: DirectoryItemType) => void;
+	onConfirmMany?: (items: DirectoryItemType[]) => void; // FileBrowserMode.MultipleFiles
 }
 
 export default function PathInput({
@@ -30,6 +31,7 @@ export default function PathInput({
 	value,
 	setValue,
 	onConfirm,
+	onConfirmMany,
 }: Properties) {
 	const [showFileBrowser, setShowFileBrowser] = useState(false);
 
@@ -49,6 +51,11 @@ export default function PathInput({
 		if (onConfirm) {
 			onConfirm(item);
 		}
+		setShowFileBrowser(false);
+	};
+
+	const handleConfirmMany = (items: DirectoryItemType[]) => {
+		onConfirmMany?.(items);
 		setShowFileBrowser(false);
 	};
 
@@ -100,6 +107,7 @@ export default function PathInput({
 						mode={mode}
 						allowCreate={allowCreate}
 						onConfirm={handleConfirm}
+						onConfirmMany={handleConfirmMany}
 					/>
 				</div>
 			)}

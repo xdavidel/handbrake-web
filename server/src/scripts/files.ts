@@ -122,96 +122,39 @@ export async function MakeDirectory(directoryPath: string, directoryName: string
 	}
 }
 
+// Gives every new output a name that's free in 'existingDir': not an existing file, not the output
+// of a job that hasn't run yet, and not an earlier item of this list (e.g. 'Episode 01.mkv' picked
+// from two season folders). Taken names get '_1', '_2', ... appended.
 export async function CheckFilenameCollision(existingDir: string, newItems: DirectoryItemsType) {
 	const directory = await GetDirectoryItems(existingDir);
-	const existingItems = directory ? directory.items : [];
-	const fileCollisions: { [index: string]: number[] } = {};
+	const taken = new Set(
+		(directory ? directory.items : []).map((item) => item.name + (item.extension ?? ''))
+	);
 
-	newItems.forEach((newItem, newItemIndex) => {
-		// Init fileCollisions object with an empty array
-		fileCollisions[newItem.name] = [];
+	const dir = path.resolve(existingDir);
+	for (const job of await GetQueue()) {
+		if (
+			job.transcode_stage == TranscodeStage.Waiting &&
+			path.dirname(path.resolve(job.output_path)) == dir
+		) {
+			taken.add(path.basename(job.output_path));
+		}
+	}
 
-		// Check for collisions against existing files
-		existingItems.forEach((existingItem) => {
-			if (newItem.name + newItem.extension == existingItem.name + existingItem.extension) {
-				fileCollisions[newItem.name].push(newItemIndex);
-				logger.info(
-					`[server] [files] '${
-						newItem.name + newItem.extension
-					}' collides with existing file '${
-						existingItem.name + existingItem.extension
-					}' at the output path.`
-				);
-				return;
-			}
-		});
+	return newItems.map((item) => {
+		const extension = item.extension ?? '';
+		let name = item.name;
+		for (let index = 1; taken.has(name + extension); index++) {
+			name = `${item.name}_${index}`;
+		}
+		taken.add(name + extension);
 
-		// Check for collisions against other output files that may now have the same name
-		newItems
-			.filter((_, index) => index != newItemIndex)
-			.forEach((otherNewItem) => {
-				if (
-					newItem.name == otherNewItem.name &&
-					!fileCollisions[newItem.name].includes(newItemIndex)
-				) {
-					fileCollisions[newItem.name].push(newItemIndex);
-					logger.info(
-						`[server] [files] '${
-							newItem.name + newItem.extension
-						}' collides with another output '${
-							otherNewItem.name + otherNewItem.extension
-						}'`
-					);
-					return;
-				}
-			});
-
-		// Check for collisions against waiting jobs in the queue (files don't exist yet)
-		Object.values(GetQueue())
-			.filter((job) => job.status.transcode_stage == TranscodeStage.Waiting)
-			.map((job) => job.data.output_path)
-			.forEach((waitingItem) => {
-				if (
-					waitingItem == newItem.path &&
-					!fileCollisions[newItem.name].includes(newItemIndex)
-				) {
-					fileCollisions[newItem.name].push(newItemIndex);
-					logger.info(
-						`[server] [files] '${
-							newItem.name + newItem.extension
-						}' collides with a pending job '${path.basename(waitingItem)}'`
-					);
-					return;
-				}
-			});
+		if (name == item.name) return item;
+		logger.info(
+			`[server] [files] '${item.name + extension}' is taken in '${dir}', using '${
+				name + extension
+			}' instead.`
+		);
+		return { ...item, name, path: path.join(path.dirname(item.path), name) + extension };
 	});
-
-	const renamedItems: DirectoryItemsType = JSON.parse(JSON.stringify(newItems));
-	Object.values(fileCollisions).forEach((collisionArray) => {
-		let fileIndex = 1;
-		collisionArray.forEach((value) => {
-			const renamedItem = renamedItems[value];
-			// Increment the file index while a filename with the appended index exists either in the existing or renamed files
-			while (
-				existingItems
-					.map((existingItem) => existingItem.name + existingItem.extension)
-					.includes(renamedItem.name + `_${fileIndex}` + renamedItem.extension) ||
-				Object.values(GetQueue())
-					.filter((job) => job.status.transcode_stage == TranscodeStage.Waiting)
-					.map((job) => path.basename(job.data.output_path))
-					.includes(renamedItem.name + `_${fileIndex}` + renamedItem.extension) ||
-				renamedItems.map((item) => item.name).includes(renamedItem.name + `_${fileIndex}`)
-			) {
-				fileIndex += 1;
-			}
-
-			const newName = renamedItem.name + `_${fileIndex}`;
-			const newPath =
-				path.join(path.dirname(renamedItem.path), newName) + renamedItem.extension;
-			renamedItems[value].name = newName;
-			renamedItems[value].path = newPath;
-		});
-	});
-
-	return renamedItems;
 }
