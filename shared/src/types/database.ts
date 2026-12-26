@@ -56,6 +56,10 @@ export interface JobsStatusTable {
 	time_started: Generated<number>;
 	time_finished: Generated<number>;
 	transcode_encoder: string | null; // video encoder HandBrake reports, e.g. 'H.265 (Intel QSV)'
+	result_input_size: number | null; // bytes, recorded when the job finishes
+	result_output_size: number | null; // bytes, recorded when the job finishes
+	result_output_video: string | null; // e.g. 'HEVC · 1920×1080 · 23.976 fps'
+	result_worker_id: string | null; // worker_id is cleared when a job ends, this one is kept
 }
 
 // Jobs Order --------------------------------------------------------------------------

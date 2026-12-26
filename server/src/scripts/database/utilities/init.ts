@@ -68,6 +68,10 @@ export async function InitializeDatabaseTables() {
 			.addColumn('time_started', 'integer', (col) => col.defaultTo(0))
 			.addColumn('time_finished', 'integer', (col) => col.defaultTo(0))
 			.addColumn('transcode_encoder', 'text')
+			.addColumn('result_input_size', 'integer')
+			.addColumn('result_output_size', 'integer')
+			.addColumn('result_output_video', 'text')
+			.addColumn('result_worker_id', 'text')
 			.execute();
 		logger.info(`[server] [database] Initialized the 'jobs_status' table.`);
 

@@ -11,6 +11,7 @@ import {
 	DatabaseUpdateJobOrderIndex,
 	DatabaseUpdateJobStatus,
 } from 'scripts/database/database-queue';
+import { GetJobResult } from 'scripts/media';
 import { GetDefaultPresetByName, GetPresetByName } from 'scripts/presets';
 import { AddWorkerProperties } from 'scripts/properties';
 import {
@@ -118,6 +119,10 @@ export default function WorkerSocket(io: Server) {
 				transcode_fps_current: 0,
 				transcode_fps_average: 0,
 				transcode_encoder: null,
+				result_input_size: null,
+				result_output_size: null,
+				result_output_video: null,
+				result_worker_id: null,
 				time_started: 0,
 				time_finished: 0,
 			});
@@ -145,6 +150,15 @@ export default function WorkerSocket(io: Server) {
 
 		socket.on('transcode-finished', async (job_id: number, status: JobStatusType) => {
 			await DatabaseUpdateJobStatus(job_id, status);
+			try {
+				const job = await DatabaseGetSimpleJobByID(job_id);
+				await DatabaseUpdateJobStatus(job_id, {
+					...(await GetJobResult(job.input_path, job.output_path)),
+					result_worker_id: workerID,
+				});
+			} catch (err) {
+				logger.warn(`[socket] Could not record the result of job '${job_id}': ${err}`);
+			}
 			await DatabaseUpdateJobOrderIndex(job_id, 0);
 			await UpdateQueue();
 			await WorkerForAvailableJobs(workerID);

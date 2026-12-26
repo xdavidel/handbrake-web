@@ -2,6 +2,7 @@ import type { MediaSummaryType } from '@handbrake-web/shared/types/media';
 import ffprobe from 'ffprobe';
 import ffprobeStatic from 'ffprobe-static';
 import { execFile } from 'node:child_process';
+import { stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 
 const execFilePromise = promisify(execFile);
@@ -114,5 +115,49 @@ export async function GetMediaSummary(mediaPath: string): Promise<MediaSummaryTy
 				title: getTag(stream, 'title'),
 				forced: stream.disposition?.forced == 1,
 			})),
+	};
+}
+
+const codecNames: Record<string, string> = {
+	h264: 'H.264',
+	hevc: 'HEVC',
+	av1: 'AV1',
+	vp9: 'VP9',
+	vp8: 'VP8',
+	mpeg2video: 'MPEG-2',
+	mpeg4: 'MPEG-4',
+};
+
+const getFileSize = async (filePath: string) => {
+	try {
+		return (await stat(filePath)).size;
+	} catch {
+		return null;
+	}
+};
+
+// Sizes and the output's video stream, recorded when a job finishes for the queue's summary.
+export async function GetJobResult(inputPath: string, outputPath: string) {
+	let outputVideo: string | null = null;
+	try {
+		const video = (await GetMediaSummary(outputPath)).video[0];
+		if (video) {
+			outputVideo = [
+				codecNames[video.codec] ?? video.codec.toUpperCase(),
+				video.width && video.height ? `${video.width}×${video.height}` : undefined,
+				video.frameRate ? `${video.frameRate} fps` : undefined,
+				video.hdr,
+			]
+				.filter(Boolean)
+				.join(' · ');
+		}
+	} catch {
+		// unreadable output, keep the sizes only
+	}
+
+	return {
+		result_input_size: await getFileSize(inputPath),
+		result_output_size: await getFileSize(outputPath),
+		result_output_video: outputVideo,
 	};
 }

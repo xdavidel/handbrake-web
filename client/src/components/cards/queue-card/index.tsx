@@ -1,3 +1,4 @@
+import { FormatBytes } from '@handbrake-web/shared/funcs/format.funcs';
 import { DetailedJobType } from '@handbrake-web/shared/types/database';
 import { TranscodeStage } from '@handbrake-web/shared/types/transcode';
 import ResetIcon from '@icons/arrow-counterclockwise.svg?react';
@@ -186,7 +187,7 @@ export default function QueueCard({
 						</QueueCardSection>
 						<QueueCardSection label='Preset'>{job.preset_id}</QueueCardSection>
 						<QueueCardSection label='Worker'>
-							{job.worker_id ? job.worker_id : 'N/A'}
+							{job.worker_id || job.result_worker_id || 'N/A'}
 						</QueueCardSection>
 						<QueueCardSection label='Status'>
 							{TranscodeStage[job.transcode_stage ? job.transcode_stage : 0]}
@@ -210,9 +211,7 @@ export default function QueueCard({
 						<div className={styles['info']}>
 							<QueueCardSection label='Encoder'>
 								{job.transcode_encoder
-									? `${job.transcode_encoder} · ${
-											IsHardwareEncoder(job.transcode_encoder) ? 'GPU' : 'CPU'
-									  }`
+									? FormatEncoder(job.transcode_encoder)
 									: 'N/A'}
 							</QueueCardSection>
 							<QueueCardSection label='FPS'>
@@ -235,6 +234,42 @@ export default function QueueCard({
 							</QueueCardSection>
 							<QueueCardSection label='Progress'>
 								<ProgressBar percentage={percentage} />
+							</QueueCardSection>
+						</div>
+					)}
+					{job.transcode_stage == TranscodeStage.Finished && (
+						<div className={styles['info']}>
+							<QueueCardSection label='Encoder'>
+								{job.transcode_encoder
+									? FormatEncoder(job.transcode_encoder)
+									: 'N/A'}
+							</QueueCardSection>
+							<QueueCardSection
+								label='Result'
+								title={job.result_output_video ?? undefined}
+							>
+								{job.result_output_video || 'N/A'}
+							</QueueCardSection>
+							<QueueCardSection label='Size'>
+								{FormatSizeChange(job.result_input_size, job.result_output_size)}
+							</QueueCardSection>
+							<QueueCardSection label='Avg. FPS'>
+								{job.transcode_fps_average
+									? `${job.transcode_fps_average.toFixed(1)}fps`
+									: 'N/A'}
+							</QueueCardSection>
+							<QueueCardSection label='Time Elapsed'>
+								{job.time_started && job.time_finished > job.time_started
+									? secondsToTime((job.time_finished - job.time_started) / 1000)
+									: 'N/A'}
+							</QueueCardSection>
+							<QueueCardSection label='Finished'>
+								{job.time_finished
+									? new Date(job.time_finished).toLocaleString(undefined, {
+											dateStyle: 'short',
+											timeStyle: 'short',
+									  })
+									: 'N/A'}
 							</QueueCardSection>
 						</div>
 					)}
@@ -273,4 +308,18 @@ export default function QueueCard({
 // HandBrake names hardware encoders after the vendor API, e.g. 'H.265 (Intel QSV)', 'H.265 (NVEnc)'
 function IsHardwareEncoder(encoder: string) {
 	return /QSV|NVEnc|VCE|VCN|AMF|VideoToolbox|MediaFoundation/i.test(encoder);
+}
+
+function FormatEncoder(encoder: string) {
+	return `${encoder} · ${IsHardwareEncoder(encoder) ? 'GPU' : 'CPU'}`;
+}
+
+// e.g. '4.2 GB → 1.1 GB (−74%)'
+function FormatSizeChange(input: number | null, output: number | null) {
+	if (output == null) return 'N/A';
+	if (!input) return FormatBytes(output);
+	const change = Math.round(((output - input) / input) * 100);
+	return `${FormatBytes(input)} → ${FormatBytes(output)} (${
+		change > 0 ? '+' : change < 0 ? '−' : '±'
+	}${Math.abs(change)}%)`;
 }

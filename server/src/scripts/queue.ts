@@ -372,6 +372,10 @@ export async function StopJob(job_id: number, isError: boolean = false) {
 			transcode_fps_current: 0,
 			transcode_fps_average: 0,
 			transcode_encoder: null,
+			result_input_size: null,
+			result_output_size: null,
+			result_output_video: null,
+			result_worker_id: null,
 			time_started: 0,
 			time_finished: Date.now(),
 		});
@@ -402,6 +406,10 @@ export async function ResetJob(job_id: number) {
 			transcode_fps_current: 0,
 			transcode_fps_average: 0,
 			transcode_encoder: null,
+			result_input_size: null,
+			result_output_size: null,
+			result_output_video: null,
+			result_worker_id: null,
 			time_started: 0,
 			time_finished: 0,
 		});
