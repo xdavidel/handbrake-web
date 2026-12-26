@@ -78,7 +78,10 @@ TrueNAS SCALE (24.10 and later) runs apps with Docker. Use [`compose.truenas.yam
 
 1. **Apps → Discover Apps → ⋮ → Install via YAML**, and paste the file.
 2. Edit the dataset paths. TrueNAS's default apps user is `568:568`, and it needs read/write access to both datasets.
-3. Enable **GPU passthrough** on the setup page. TrueNAS then maps `/dev/dri` into the app and adds the `video` and `render` groups, so the file needs no `devices` or `group_add` lines.
+
+TrueNAS's **GPU passthrough** option only applies to catalog apps, not to apps installed via YAML. The file therefore maps `/dev/dri` into the worker itself and adds the `video` (44) and `render` (107) groups. If your render node belongs to another group, the worker's startup log names it.
+
+The file also has a commented-out second worker. Each worker runs one job at a time, so two workers encode two files at once.
 
 Don't also assign the same GPU to a VM: a GPU isolated for VM passthrough isn't available to apps.
 

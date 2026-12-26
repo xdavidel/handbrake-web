@@ -39,7 +39,10 @@ export function AddWorker(worker: Worker) {
 }
 
 export function RemoveWorker(worker: Worker) {
-	connections.workers.splice(connections.workers.indexOf(worker));
+	const index = connections.workers.indexOf(worker);
+	if (index > -1) {
+		connections.workers.splice(index, 1);
+	}
 	updateConnections();
 }
 

@@ -28,6 +28,12 @@ export default function ServerSocket(server: Socket) {
 		}
 	});
 
+	server.on('duplicate-worker-id', (id: string) => {
+		logger.error(
+			`[socket] Another worker connected with this worker's ID '${id}' and gets the new jobs; this worker finishes its current job and then stays idle. Give each worker a unique WORKER_ID.`
+		);
+	});
+
 	server.on('get-properties', async (callback: (properties: WorkerProperties) => void) => {
 		logger.info(`[socket] The server is requesting this worker's properties...`);
 		callback(await GetWorkerProperties());

@@ -1,7 +1,7 @@
 # HandBrake Web on TrueNAS SCALE (24.10+) as a single custom app: server + worker.
 #
 # Install: Apps -> Discover Apps -> (three dots menu) -> Install via YAML, give it a name, paste this file,
-# edit the lines marked EDIT, and enable GPU passthrough on the setup page for Intel QSV.
+# and edit the lines marked EDIT.
 # The worker finds the Intel GPU on its own; its startup log lists what it found.
 # Update to a newer image: Apps -> (this app) -> Edit -> Save (images are always re-pulled).
 
@@ -14,6 +14,24 @@ x-portals:
     host: 0.0.0.0 # if the button opens a wrong address, use the NAS's IP here
     port: 30999
     path: /
+
+# Shared settings of the workers (a YAML anchor, merged into each worker with '<<: *worker')
+x-worker: &worker
+  image: ghcr.io/xdavidel/handbrake-web-worker:dev
+  pull_policy: always
+  restart: unless-stopped
+  user: 568:568 # same user as the server
+  volumes:
+    - /mnt/tank/media:/video # EDIT: same media dataset as the server
+  # Intel GPU for QSV. TrueNAS's GPU passthrough option doesn't apply to apps installed via YAML,
+  # so the render node and its groups (44 video, 107 render) are given here.
+  devices:
+    - /dev/dri:/dev/dri
+  group_add:
+    - 44
+    - 107
+  depends_on:
+    - handbrake-server
 
 services:
   handbrake-server:
@@ -28,15 +46,18 @@ services:
       - /mnt/tank/media:/video # EDIT: your media dataset (must match the worker)
 
   handbrake-worker:
-    image: ghcr.io/xdavidel/handbrake-web-worker:dev
-    pull_policy: always
-    restart: unless-stopped
-    user: 568:568 # same user as the server
+    <<: *worker
     environment:
-      - WORKER_ID=truenas
+      - WORKER_ID=truenas # every worker needs its own ID
       - SERVER_URL=handbrake-server
       - SERVER_PORT=9999
-    volumes:
-      - /mnt/tank/media:/video # EDIT: same media dataset as the server
-    depends_on:
-      - handbrake-server
+
+  # More workers: each one runs one job at a time, so two workers encode two files at once.
+  # On a single Intel GPU, two QSV jobs at once usually finish sooner than one after another,
+  # but not twice as fast. Uncomment to add one; more work the same way with a new name and ID.
+  # handbrake-worker-2:
+  #   <<: *worker
+  #   environment:
+  #     - WORKER_ID=truenas-2
+  #     - SERVER_URL=handbrake-server
+  #     - SERVER_PORT=9999

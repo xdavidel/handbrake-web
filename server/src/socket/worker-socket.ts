@@ -4,7 +4,7 @@ import { QueueStatus } from '@handbrake-web/shared/types/queue';
 import { TranscodeStage } from '@handbrake-web/shared/types/transcode';
 import type { WorkerProperties } from '@handbrake-web/shared/types/worker';
 import logger, { logPath, WriteWorkerLogToFile } from 'logging';
-import { AddWorker, RemoveWorker } from 'scripts/connections';
+import { AddWorker, GetWorkerWithID, RemoveWorker } from 'scripts/connections';
 import {
 	DatabaseGetJobStatusByID,
 	DatabaseGetSimpleJobByID,
@@ -29,6 +29,21 @@ export default function WorkerSocket(io: Server) {
 		const workerID = socket.handshake.query['workerID'] as string;
 
 		logger.info(`[socket] Worker '${workerID}' has connected with ID '${socket.id}'.`);
+
+		// Jobs and properties are tracked by worker ID, so only one connection per ID gets jobs: the
+		// newest. Usually it's the same worker reconnecting before the server noticed its old
+		// connection was gone. If it's a second worker with the same WORKER_ID, the older one keeps
+		// its current job but gets no new ones (it isn't disconnected: it would exit, be restarted
+		// and take over again, in a loop).
+		const previousConnection = GetWorkerWithID(workerID);
+		if (previousConnection) {
+			logger.warn(
+				`[socket] Worker '${workerID}' was already connected as '${previousConnection.id}', new jobs go to the new connection '${socket.id}'. If two workers share this ID, give each one a unique WORKER_ID.`
+			);
+			RemoveWorker(previousConnection);
+			previousConnection.emit('duplicate-worker-id', workerID);
+		}
+
 		AddWorker(socket);
 
 		logger.info(`[socket] Getting worker '${workerID}' properties...`);
@@ -65,6 +80,10 @@ export default function WorkerSocket(io: Server) {
 				`[socket] Worker '${workerID}' with ID '${socket.id}' has disconnected with reason '${reason}'.`
 			);
 			RemoveWorker(socket);
+			if (GetWorkerWithID(workerID)) {
+				// Replaced by a newer connection with the same ID, which now owns its job
+				return;
+			}
 			const queue = await GetQueue();
 			const workersJob = queue.find((job) => job.worker_id == workerID);
 			if (workersJob) {

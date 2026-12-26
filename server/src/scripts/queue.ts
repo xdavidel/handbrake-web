@@ -113,8 +113,9 @@ export function GetEligibleWorkers(
 ) {
 	const eligibleWorkers = availableWorkers.filter((worker) => {
 		const workerID = GetWorkerID(worker);
-		const workerCapabilities = GetWorkerProperties()[workerID].capabilities;
-		return workerCapabilities[requiredCapability];
+		// Properties arrive shortly after connecting, until then the worker can't take jobs
+		const workerCapabilities = GetWorkerProperties()[workerID]?.capabilities;
+		return !!workerCapabilities?.[requiredCapability];
 	});
 
 	return eligibleWorkers;
@@ -145,7 +146,21 @@ export function GetEligibleJobs(
 	return eligibleJobs;
 }
 
-export async function JobForAvailableWorkers(jobID: number) {
+// Job assignment runs one call at a time. A job only counts as taken once its worker has accepted
+// it and the database says so; without this, two workers that finish together both pick the same
+// waiting job and encode it twice (and race on its temporary file).
+let assignmentQueue: Promise<unknown> = Promise.resolve();
+function Serialized<T>(task: () => Promise<T>): Promise<T> {
+	const run = assignmentQueue.then(task, task);
+	assignmentQueue = run.catch(() => {});
+	return run;
+}
+
+export function JobForAvailableWorkers(jobID: number) {
+	return Serialized(() => jobForAvailableWorkers(jobID));
+}
+
+async function jobForAvailableWorkers(jobID: number) {
 	if ((await GetQueueStatus()) != QueueStatus.Stopped) {
 		logger.info(
 			`[server] [queue] Job with ID '${jobID}' is available, checking for available workers...`
@@ -185,7 +200,11 @@ export async function JobForAvailableWorkers(jobID: number) {
 	}
 }
 
-export async function WorkerForAvailableJobs(workerID: string) {
+export function WorkerForAvailableJobs(workerID: string) {
+	return Serialized(() => workerForAvailableJobs(workerID));
+}
+
+async function workerForAvailableJobs(workerID: string) {
 	if ((await GetQueueStatus()) != QueueStatus.Stopped) {
 		logger.info(
 			`[server] [queue] Worker with ID '${workerID}' is available, checking for available jobs...`
@@ -200,7 +219,7 @@ export async function WorkerForAvailableJobs(workerID: string) {
 			const worker = GetWorkerWithID(workerID);
 			const selectedJob = eligibleJobs[0];
 			if (selectedJob && worker) {
-				StartJob(selectedJob, worker);
+				await StartJob(selectedJob, worker);
 				if ((await GetQueueStatus()) != QueueStatus.Active) {
 					SetQueueStatus(QueueStatus.Active);
 				}
@@ -241,7 +260,11 @@ export function SetQueueStatus(newState: QueueStatus) {
 	EmitToAllClients('queue-status-update', newState);
 }
 
-export async function StartQueue(clientID?: string) {
+export function StartQueue(clientID?: string) {
+	return Serialized(() => startQueue(clientID));
+}
+
+async function startQueue(clientID?: string) {
 	const status = await GetQueueStatus();
 	if (status == QueueStatus.Stopped) {
 		try {
@@ -250,7 +273,8 @@ export async function StartQueue(clientID?: string) {
 
 			for (const worker of availableWorkers) {
 				const workerID = GetWorkerID(worker);
-				const workerCapabilities = GetWorkerProperties()[workerID].capabilities;
+				const workerCapabilities = GetWorkerProperties()[workerID]?.capabilities;
+				if (!workerCapabilities) continue; // still connecting, it asks for jobs once ready
 				const eligibleJobs = GetEligibleJobs(availableJobs, workerCapabilities);
 
 				logger.info(
@@ -262,7 +286,7 @@ export async function StartQueue(clientID?: string) {
 					logger.info(
 						`[queue] Assigning worker with ID '${workerID}' to job with id '${selectedJob.job_id}'.`
 					);
-					StartJob(selectedJob, worker);
+					await StartJob(selectedJob, worker);
 
 					// Remove job from available jobs for the next iteration
 					availableJobs.splice(availableJobs.indexOf(selectedJob), 1);
@@ -333,7 +357,15 @@ export async function AddJob(data: AddJobType) {
 export async function StartJob(job: DetailedJobType, worker: Worker) {
 	const workerID = GetWorkerID(worker);
 
-	const returnedJobID: number = await worker.emitWithAck('start-transcode', job.job_id);
+	let returnedJobID: number | undefined;
+	try {
+		returnedJobID = await worker.timeout(30000).emitWithAck('start-transcode', job.job_id);
+	} catch {
+		logger.error(
+			`[queue] Worker '${workerID}' did not answer the request to start job '${job.job_id}', the job stays in the queue.`
+		);
+		return;
+	}
 	if (returnedJobID == job.job_id) {
 		logger.info(`[queue] Worker '${workerID}' has started work on job '${job.job_id}'.`);
 		await DatabaseUpdateJobStatus(job.job_id, {
@@ -344,7 +376,8 @@ export async function StartJob(job: DetailedJobType, worker: Worker) {
 		logger.warn(
 			`[queue] [warn] Worker '${workerID}' is busy with another job and cannot start work on job '${job.job_id}'. Checking for available workers again...`
 		);
-		await JobForAvailableWorkers(job.job_id);
+		// Not awaited: StartJob runs inside the serialized assignment, this queues another one
+		JobForAvailableWorkers(job.job_id);
 	}
 }
 

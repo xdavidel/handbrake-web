@@ -101,7 +101,7 @@ environment:
 
 In your worker configuration, ensure the following environment variables are properly configured:
 
-- `WORKER_ID` - This must be unique and not used by any other worker connected to your server.
+- `WORKER_ID` - This must be unique and not used by any other worker connected to your server. Each worker runs one job at a time; to encode several files at once, add more workers (on the same machine or others), each with its own ID and the same media folder.
 - `SERVER_URL` & `SERVER_PORT` - If your worker is not on the same host device as your server, you will need to change these to reflect external access. Prefix with `https://` if using TLS/SSL.
 
 ### Step 3 - Start Containers
