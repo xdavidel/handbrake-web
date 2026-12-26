@@ -208,6 +208,13 @@ export default function QueueCard({
 					{(job.transcode_stage == TranscodeStage.Scanning ||
 						job.transcode_stage == TranscodeStage.Transcoding) && (
 						<div className={styles['info']}>
+							<QueueCardSection label='Encoder'>
+								{job.transcode_encoder
+									? `${job.transcode_encoder} · ${
+											IsHardwareEncoder(job.transcode_encoder) ? 'GPU' : 'CPU'
+									  }`
+									: 'N/A'}
+							</QueueCardSection>
 							<QueueCardSection label='FPS'>
 								{job.transcode_fps_current
 									? `${job.transcode_fps_current.toFixed(1)}fps`
@@ -261,4 +268,9 @@ export default function QueueCard({
 			</div>
 		</div>
 	);
+}
+
+// HandBrake names hardware encoders after the vendor API, e.g. 'H.265 (Intel QSV)', 'H.265 (NVEnc)'
+function IsHardwareEncoder(encoder: string) {
+	return /QSV|NVEnc|VCE|VCN|AMF|VideoToolbox|MediaFoundation/i.test(encoder);
 }

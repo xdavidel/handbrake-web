@@ -117,6 +117,7 @@ export default function WorkerSocket(io: Server) {
 				transcode_eta: 0,
 				transcode_fps_current: 0,
 				transcode_fps_average: 0,
+				transcode_encoder: null,
 				time_started: 0,
 				time_finished: 0,
 			});

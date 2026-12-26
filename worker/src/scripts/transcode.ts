@@ -102,6 +102,7 @@ export async function StartTranscode(jobID: number, socket: Socket) {
 
 		const newStatus: UpdateJobStatusType = {
 			transcode_stage: TranscodeStage.Scanning,
+			transcode_encoder: null,
 			time_started: Date.now(),
 		};
 
@@ -241,10 +242,27 @@ export async function StartTranscode(jobID: number, socket: Socket) {
 			}
 		});
 
+		// HandBrake logs the job setup on stderr, including the encoder of the video track, e.g.
+		//   * video track ... + encoder: H.265 (Intel QSV)
+		// Report it once, so the queue shows whether the job runs on the GPU or the CPU.
+		let encoderSearchBuffer: string | null = '';
+
 		handbrake.stderr.on('data', (data) => {
 			const output: string = data.toString();
 
 			jobLogger.error(`[transcode] \n${output}`);
+
+			if (encoderSearchBuffer != null) {
+				encoderSearchBuffer += output;
+				const encoder = FindVideoEncoder(encoderSearchBuffer);
+				if (encoder) {
+					encoderSearchBuffer = null;
+					socket.emit('transcode-update', jobID, { transcode_encoder: encoder });
+					jobLogger.info(`[transcode] Video encoder: ${encoder}`);
+				} else if (encoderSearchBuffer.length > 1024 * 1024) {
+					encoderSearchBuffer = null; // not found in the job setup, stop looking
+				}
+			}
 		});
 
 		handbrake.on('exit', () => {
@@ -399,4 +417,10 @@ async function TranscodeFileCleanup() {
 	currentJob = null;
 	currentJobID = null;
 	presetPath = undefined;
+}
+
+// Finds the encoder of the video track in HandBrake's log output.
+export function FindVideoEncoder(log: string) {
+	const match = log.match(/\* video track[\s\S]*?\+ encoder: ([^\r\n]+)\r?\n/); // whole line only
+	return match ? match[1]!.trim() : undefined;
 }

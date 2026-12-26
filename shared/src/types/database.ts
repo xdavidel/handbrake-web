@@ -55,6 +55,7 @@ export interface JobsStatusTable {
 	transcode_fps_average: Generated<number>;
 	time_started: Generated<number>;
 	time_finished: Generated<number>;
+	transcode_encoder: string | null; // video encoder HandBrake reports, e.g. 'H.265 (Intel QSV)'
 }
 
 // Jobs Order --------------------------------------------------------------------------

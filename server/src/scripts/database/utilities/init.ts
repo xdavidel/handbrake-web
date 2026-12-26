@@ -67,6 +67,7 @@ export async function InitializeDatabaseTables() {
 			.addColumn('transcode_fps_average', 'real', (col) => col.defaultTo(0))
 			.addColumn('time_started', 'integer', (col) => col.defaultTo(0))
 			.addColumn('time_finished', 'integer', (col) => col.defaultTo(0))
+			.addColumn('transcode_encoder', 'text')
 			.execute();
 		logger.info(`[server] [database] Initialized the 'jobs_status' table.`);
 
