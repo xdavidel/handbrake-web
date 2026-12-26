@@ -7,7 +7,8 @@ import fs from 'fs';
 import { readFile, writeFile } from 'fs/promises';
 import logger from 'logging';
 import path from 'path';
-import { getDataPath } from 'scripts/data';
+import { IsPathWithin } from '@handbrake-web/shared/funcs/path.funcs';
+import { getDataPath, getVideoPath } from 'scripts/data';
 import { parse, stringify } from 'yaml';
 import { EmitToAllClients } from '../connections';
 import { RunMigrations } from './utilities/migrator';
@@ -18,8 +19,8 @@ const defaultConfig: ConfigType = {
 		version: 2,
 	},
 	paths: {
-		'media-path': '/video',
-		'input-path': '/video',
+		'media-path': '/video', // always replaced by the media folder (VIDEO_PATH), see ApplyMediaRoot
+		'input-path': '', // empty: browsing starts at the media folder
 		'output-path': '',
 	},
 	presets: {
@@ -68,7 +69,7 @@ export async function LoadConfig() {
 		}
 
 		const configFile = (await ReadConfigFile()) as ConfigType;
-		config = configFile;
+		config = ApplyMediaRoot(configFile);
 
 		EmitToAllClients('config-update', config);
 		logger.info(`[server] [config] The config file at '${configFilePath}' has been loaded.`);
@@ -81,7 +82,27 @@ export async function LoadConfig() {
 	}
 }
 
+// The media root is the folder mounted into the containers (VIDEO_PATH), not a setting: it must
+// be the same path on the server and every worker anyway. Start/output folders outside of it
+// can't be browsed to, so they are cleared (empty start folder = the media folder).
+function ApplyMediaRoot(newConfig: ConfigType): ConfigType {
+	const root = getVideoPath();
+	const paths = { ...newConfig.paths, 'media-path': root };
+
+	for (const key of ['input-path', 'output-path'] as const) {
+		if (paths[key] && !IsPathWithin(root, paths[key])) {
+			logger.warn(
+				`[config] '${key}' ('${paths[key]}') is outside of the media folder '${root}', clearing it.`
+			);
+			paths[key] = '';
+		}
+	}
+
+	return { ...newConfig, paths };
+}
+
 export async function WriteConfig(newConfig: ConfigType) {
+	newConfig = ApplyMediaRoot(newConfig);
 	try {
 		const fileData = stringify(newConfig);
 		await writeFile(configFilePath, fileData);

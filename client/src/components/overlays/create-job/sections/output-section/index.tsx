@@ -37,9 +37,9 @@ export default function OutputSection() {
 						id='output-path'
 						label='Directory: '
 						startPath={
-							config.paths['output-path']
-								? config.paths['output-path']
-								: config.paths['input-path']
+							config.paths['output-path'] ||
+							config.paths['input-path'] ||
+							config.paths['media-path']
 						}
 						rootPath={config.paths['media-path']}
 						mode={FileBrowserMode.Directory}
